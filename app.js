@@ -221,7 +221,7 @@ function submitFood(mode) {
   else go("Foods");
 }
 function foods() {
-  return `<h2>My Foods</h2><button onclick="editing=null;go('Calculate')">+ New food</button><input placeholder="Search foods" oninput="filterCards(this.value)">${group()}<section>${db.foods.map((f) => `<article data-search="${esc(f.name.toLowerCase())}"><b>${esc(f.name)}</b><p><small>${f.amount} ${esc(f.unit)} · ${esc(f.state)} · ${info(calc(f))}</small></p><button onclick="quick('${f.id}')">Quick add</button><button onclick="quick('${f.id}',true)">Adjust portion</button><button onclick="editing=db.foods.find(x=>x.id==='${f.id}');go('Calculate')">Edit</button><button onclick="del('foods','${f.id}')">Delete</button></article>`).join("") || "No saved foods yet."}</section>`;
+  return `<h2>My Foods</h2><button onclick="openQuickImport()">Import JSON</button><button onclick="editing=null;go('Calculate')">+ New food</button><input placeholder="Search foods" oninput="filterCards(this.value)">${group()}<section>${db.foods.map((f) => `<article data-search="${esc(f.name.toLowerCase())}"><b>${esc(f.name)}</b><p><small>${f.amount} ${esc(f.unit)} · ${esc(f.state)} · ${info(calc(f))}</small></p><button onclick="quick('${f.id}')">Quick add</button><button onclick="quick('${f.id}',true)">Adjust portion</button><button onclick="editing=db.foods.find(x=>x.id==='${f.id}');go('Calculate')">Edit</button><button onclick="del('foods','${f.id}')">Delete</button></article>`).join("") || "No saved foods yet."}</section>`;
 }
 function filterCards(q) {
   document
@@ -241,7 +241,7 @@ function del(type, id) {
   }
 }
 function meals() {
-  return `<h2>My Meals</h2>${group()}<section>${db.meals.map((m) => `<article><b>${esc(m.name)}</b><p>${info(mealValues(m, 1))} per portion</p><button onclick="logMeal('${m.id}')">Log portion</button><button onclick="loadMeal('${m.id}')">Edit</button><button onclick="del('meals','${m.id}')">Delete</button></article>`).join("") || "No saved meals yet."}</section><section><h3>${mealEdit ? "Edit" : "Create"} meal</h3><label>Name<input id="mname" value="${esc(mealEdit?.name || "")}"></label><label>Batch portions<input id="portions" type="number" min="0.1" step="any" value="${mealEdit?.portions || 1}"></label><label>Ingredient<select id="ingredient">${db.foods.map((f) => `<option value="${f.id}">${esc(f.name)} (${esc(f.unit)})</option>`).join("")}</select></label><button onclick="addIngredient()">Add ingredient</button>${draft.map((f, i) => `<article>${esc(f.name)} · ${f.amount} ${esc(f.unit)} <button onclick="draft.splice(${i},1);keepMeal();render()">Remove</button><small>${info(calc(f))}</small></article>`).join("")}<button class="primary" onclick="saveMeal()">Save meal</button><button onclick="draft=[];mealEdit=null;render()">Clear</button><p><small>Save ingredients in My Foods first. Amounts are for the whole batch.</small></p></section>`;
+  return `<h2>My Meals</h2><button onclick="openQuickImport()">Import JSON</button>${group()}<section>${db.meals.map((m) => `<article><b>${esc(m.name)}</b><p>${info(mealValues(m, 1))} per portion</p><button onclick="logMeal('${m.id}')">Log portion</button><button onclick="loadMeal('${m.id}')">Edit</button><button onclick="del('meals','${m.id}')">Delete</button></article>`).join("") || "No saved meals yet."}</section><section><h3>${mealEdit ? "Edit" : "Create"} meal</h3><label>Name<input id="mname" value="${esc(mealEdit?.name || "")}"></label><label>Batch portions<input id="portions" type="number" min="0.1" step="any" value="${mealEdit?.portions || 1}"></label><label>Ingredient<select id="ingredient">${db.foods.map((f) => `<option value="${f.id}">${esc(f.name)} (${esc(f.unit)})</option>`).join("")}</select></label><button onclick="addIngredient()">Add ingredient</button>${draft.map((f, i) => `<article>${esc(f.name)} · ${f.amount} ${esc(f.unit)} <button onclick="draft.splice(${i},1);keepMeal();render()">Remove</button><small>${info(calc(f))}</small></article>`).join("")}<button class="primary" onclick="saveMeal()">Save meal</button><button onclick="draft=[];mealEdit=null;render()">Clear</button><p><small>Save ingredients in My Foods first. Amounts are for the whole batch.</small></p></section>`;
 }
 function keepMeal() {
   mealEdit = {
@@ -481,3 +481,153 @@ function render() {
 render();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("./service-worker.js").catch(console.warn);
+
+// Additive library import; never replaces daily logs or settings.
+let importPlan = null;
+function parseQuickImport(raw) {
+  const x = JSON.parse(raw);
+  if (
+    !x ||
+    x.type !== "nutrition-library" ||
+    x.version !== 1 ||
+    !Array.isArray(x.foods) ||
+    !Array.isArray(x.meals) ||
+    (!x.foods.length && !x.meals.length)
+  )
+    throw Error(
+      "Expected nutrition-library version 1 with foods and meals arrays.",
+    );
+  const norm = (s) => s.trim().toLowerCase();
+  const names = new Map(db.foods.map((f) => [norm(f.name), f]));
+  const newFoods = [],
+    newMeals = [],
+    skipped = [],
+    seen = new Set();
+  const positive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+  for (const f of x.foods) {
+    if (
+      !f ||
+      typeof f.name !== "string" ||
+      !f.name.trim() ||
+      !positive(f.amount) ||
+      !positive(f.basis) ||
+      !["g", "ml", "items", "slices", "scoops", "portions"].includes(f.unit) ||
+      !["As sold", "Raw / dry", "Cooked"].includes(f.state) ||
+      !keys.every(
+        (k) =>
+          f[k] == null ||
+          (typeof f[k] === "number" && Number.isFinite(f[k]) && f[k] >= 0),
+      )
+    )
+      throw Error("Invalid food: " + (f?.name || "unnamed"));
+    const n = norm(f.name);
+    if (seen.has(n)) throw Error("Duplicate food in JSON: " + f.name);
+    seen.add(n);
+    if (names.has(n)) {
+      skipped.push("Food: " + f.name);
+      continue;
+    }
+    const item = {
+      id: uid(),
+      name: f.name.trim(),
+      amount: f.amount,
+      basis: f.basis,
+      unit: f.unit,
+      state: f.state,
+      ...Object.fromEntries(keys.map((k) => [k, f[k] ?? null])),
+    };
+    newFoods.push(item);
+    names.set(n, item);
+  }
+  const mealNames = new Set(db.meals.map((m) => norm(m.name)));
+  for (const m of x.meals) {
+    if (
+      !m ||
+      typeof m.name !== "string" ||
+      !m.name.trim() ||
+      !positive(m.portions) ||
+      !Array.isArray(m.ingredients) ||
+      !m.ingredients.length
+    )
+      throw Error("Invalid meal: " + (m?.name || "unnamed"));
+    const ingredients = m.ingredients.map((i) => {
+      if (!i || typeof i.food !== "string" || !positive(i.amount))
+        throw Error("Invalid ingredient in " + m.name);
+      const f = names.get(norm(i.food));
+      if (!f) throw Error("Missing food: " + i.food);
+      if (i.unit !== f.unit)
+        throw Error(
+          "Unit mismatch for " + i.food + "; saved unit is " + f.unit,
+        );
+      return { ...f, amount: i.amount };
+    });
+    if (mealNames.has(norm(m.name))) {
+      skipped.push("Meal: " + m.name);
+      continue;
+    }
+    mealNames.add(norm(m.name));
+    newMeals.push({
+      id: uid(),
+      name: m.name.trim(),
+      portions: m.portions,
+      ingredients,
+    });
+  }
+  return { newFoods, newMeals, skipped };
+}
+function openQuickImport() {
+  let d = $("quickImport");
+  if (!d) {
+    d = document.createElement("dialog");
+    d.id = "quickImport";
+    document.body.append(d);
+  }
+  importPlan = null;
+  d.innerHTML = `<div class="row"><h2>Import food / meal JSON</h2><button onclick="$('quickImport').close()">✕</button></div><p><small>Paste JSON from ChatGPT. Existing names are kept; nothing is logged automatically.</small></p><label>JSON<textarea id="quickJson" rows="8" placeholder="Paste JSON here" oninput="importPlan=null;$('confirmQuick').disabled=true;$('quickPreview').textContent=''" ></textarea></label><button onclick="previewQuickImport()">Preview</button><div id="quickPreview" aria-live="polite"></div><button id="confirmQuick" class="primary" disabled onclick="commitQuickImport()">Save to library</button>`;
+  d.showModal();
+}
+function previewQuickImport() {
+  try {
+    importPlan = parseQuickImport($("quickJson").value);
+    let p = importPlan;
+    $("quickPreview").innerHTML =
+      `<p>${p.newFoods.length} new foods · ${p.newMeals.length} new meals</p>` +
+      p.newFoods
+        .map(
+          (f) =>
+            `<article>${esc(f.name)}<p>${info(calc(f))} per ${f.amount} ${esc(f.unit)}</p></article>`,
+        )
+        .join("") +
+      p.newMeals
+        .map(
+          (m) =>
+            `<article>${esc(m.name)}<p>${info(mealValues(m, 1))} per portion</p></article>`,
+        )
+        .join("") +
+      (p.skipped.length
+        ? `<p>Existing items kept (meals use saved food values): ${esc(p.skipped.join(", "))}</p>`
+        : "");
+    $("confirmQuick").disabled = !(p.newFoods.length || p.newMeals.length);
+  } catch (e) {
+    importPlan = null;
+    $("quickPreview").textContent = e.message;
+    $("confirmQuick").disabled = true;
+  }
+}
+function commitQuickImport() {
+  if (!importPlan) return;
+  const p = importPlan;
+  db.foods.push(...p.newFoods);
+  db.meals.push(...p.newMeals);
+  persist();
+  importPlan = null;
+  $("quickImport").close();
+  render();
+  alert(
+    "Saved " +
+      p.newFoods.length +
+      " foods and " +
+      p.newMeals.length +
+      " meals.",
+  );
+}

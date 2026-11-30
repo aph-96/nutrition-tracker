@@ -340,3 +340,21 @@ dialog button {
 nav button svg {
   color: #6ee7b7;
 }
+#quickImport textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: #30203f;
+  color: #eee;
+  border: 1px solid #68468c;
+  border-radius: 8px;
+  padding: 10px;
+  font: 13px monospace;
+  resize: vertical;
+}
+#quickImport button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#quickPreview {
+  overflow-wrap: anywhere;
+}

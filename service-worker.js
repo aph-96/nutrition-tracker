@@ -1,4 +1,4 @@
-const CACHE = "nutrition-v1.5";
+const CACHE = "nutrition-v1.6";
 const ASSETS = [
   "./",
   "./index.html",
