@@ -358,3 +358,39 @@ nav button svg {
 #quickPreview {
   overflow-wrap: anywhere;
 }
+.home-library #homeTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.home-library #homeTabs button {
+  margin: 0;
+  padding: 9px 3px;
+  font-size: 12px;
+}
+.home-library #homeItems {
+  max-height: 420px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.home-library article small {
+  display: block;
+}
+.category-fields {
+  border: 1px solid #68468c;
+  border-radius: 8px;
+  margin: 12px 0;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.category-fields label {
+  margin: 4px;
+}
+.category-fields input {
+  width: auto;
+}
+.category-line button {
+  font-size: 12px;
+  padding: 5px 8px;
+}

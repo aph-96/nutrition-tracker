@@ -36,6 +36,8 @@ const uid = () =>
   crypto.randomUUID?.() || Date.now().toString(36) + Math.random();
 const dateKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+let homeCategory = "All",
+  homeQuery = "";
 let date = dateKey(),
   page = "Home",
   draft = [],
@@ -121,7 +123,7 @@ function home() {
     )
     .join(
       "",
-    )}${d.entries.some((e) => keys.some((k) => e.values[k] == null)) ? "<small>Totals include known values only; some nutrients are missing.</small>" : ""}</section><div class="grid hydration"><section><h3>💧 Water</h3><strong>${fmt(w / 1000)} L</strong><small>of ${fmt(db.goals.water / 1000)} L</small><progress value="${w}" max="${db.goals.water}"></progress><div class="water-actions"><button onclick="water(db.goals.bottle)">+ Full refill</button><button onclick="water(db.goals.bottle/2)">+ Half refill</button><button onclick="customWater()">Custom</button><button onclick="day().water.pop();persist();render()">Undo</button></div></section>${caffeineCard(d)}</div><section><label><input type="checkbox" ${d.creatine ? "checked" : ""} onchange="day().creatine=this.checked;persist()"> Creatine taken today</label></section><button class="primary" onclick="editing=null;go('Calculate')">+ Add food</button><button onclick="go('Foods')">Saved foods</button><button onclick="go('Meals')">Saved meals</button><section><h2>Food log</h2>${d.entries.map((e) => `<article><div class="row"><b>${esc(e.name)}</b><small>${esc(e.group)}</small></div><small>${esc(e.amount)} ${e.estimated ? "· Estimated" : ""}</small><p>${info(e.values)}</p><button onclick="editEntry('${e.id}')">Edit</button><button onclick="removeEntry('${e.id}')">Delete</button></article>`).join("") || "<small>No food logged yet.</small>"}<button onclick="copyYesterday()">Copy yesterday’s food</button></section>`;
+    )}${d.entries.some((e) => keys.some((k) => e.values[k] == null)) ? "<small>Totals include known values only; some nutrients are missing.</small>" : ""}</section>${homeLibrary()}<div class="grid hydration"><section><h3>💧 Water</h3><strong>${fmt(w / 1000)} L</strong><small>of ${fmt(db.goals.water / 1000)} L</small><progress value="${w}" max="${db.goals.water}"></progress><div class="water-actions"><button onclick="water(db.goals.bottle)">+ Full refill</button><button onclick="water(db.goals.bottle/2)">+ Half refill</button><button onclick="customWater()">Custom</button><button onclick="day().water.pop();persist();render()">Undo</button></div></section>${caffeineCard(d)}</div><section><label><input type="checkbox" ${d.creatine ? "checked" : ""} onchange="day().creatine=this.checked;persist()"> Creatine taken today</label></section><button class="primary" onclick="editing=null;go('Calculate')">+ Add food</button><button onclick="go('Foods')">Saved foods</button><button onclick="go('Meals')">Saved meals</button><section><h2>Food log</h2>${d.entries.map((e) => `<article><div class="row"><b>${esc(e.name)}</b><small>${esc(e.group)}</small></div><small>${esc(e.amount)} ${e.estimated ? "· Estimated" : ""}</small><p>${info(e.values)}</p><button onclick="editEntry('${e.id}')">Edit</button><button onclick="removeEntry('${e.id}')">Delete</button></article>`).join("") || "<small>No food logged yet.</small>"}<button onclick="copyYesterday()">Copy yesterday’s food</button></section>`;
 }
 function water(n) {
   if (n > 0 && Number.isFinite(n)) {
@@ -175,7 +177,7 @@ function calculator() {
     unit: "g",
     state: "As sold",
   };
-  return `<section><h2>Food calculator</h2><label>Name<input id="fname" value="${esc(f.name)}"></label><div class="grid"><label>Amount eaten<input id="amount" type="number" min="0.01" step="any" value="${f.amount}"></label><label>Unit<select id="unit">${["g", "ml", "items", "slices", "scoops", "portions"].map((x) => `<option ${f.unit === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div><label>Preparation<select id="state">${["As sold", "Raw / dry", "Cooked"].map((x) => `<option ${f.state === x ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>Label values are for this amount (same unit)<input id="basis" type="number" min="0.01" step="any" value="${f.basis}"></label><small>Use 100 for per 100g/ml, or 1 for per item. Match the label’s raw/cooked state to your measurement.</small><div class="grid">${keys.map((k, i) => `<label>${labels[i]} (${units[i].trim()})<input id="${k}" type="number" min="0" step="any" placeholder="Unknown" value="${f[k] ?? ""}"></label>`).join("")}</div><label><input id="estimated" type="checkbox"> Estimated portion</label>${group()}<p id="result"></p><button class="primary" onclick="submitFood('log')">Log food</button><button onclick="submitFood('save')">Save to My Foods</button><button onclick="submitFood('both')">Save & log</button><button onclick="editing=null;render()">Clear</button></section>`;
+  return `<section><h2>Food calculator</h2><label>Name<input id="fname" value="${esc(f.name)}"></label><div class="grid"><label>Amount eaten<input id="amount" type="number" min="0.01" step="any" value="${f.amount}"></label><label>Unit<select id="unit">${["g", "ml", "items", "slices", "scoops", "portions"].map((x) => `<option ${f.unit === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div><label>Preparation<select id="state">${["As sold", "Raw / dry", "Cooked"].map((x) => `<option ${f.state === x ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>Label values are for this amount (same unit)<input id="basis" type="number" min="0.01" step="any" value="${f.basis}"></label><small>Use 100 for per 100g/ml, or 1 for per item. Match the label’s raw/cooked state to your measurement.</small><div class="grid">${keys.map((k, i) => `<label>${labels[i]} (${units[i].trim()})<input id="${k}" type="number" min="0" step="any" placeholder="Unknown" value="${f[k] ?? ""}"></label>`).join("")}</div><label><input id="estimated" type="checkbox"> Estimated portion</label>${categoryFields(f)}${group()}<p id="result"></p><button class="primary" onclick="submitFood('log')">Log food</button><button onclick="submitFood('save')">Save to My Foods</button><button onclick="submitFood('both')">Save & log</button><button onclick="editing=null;render()">Clear</button></section>`;
 }
 function readFood() {
   let f = {
@@ -185,6 +187,7 @@ function readFood() {
     basis: +$("basis").value,
     unit: $("unit").value,
     state: $("state").value,
+    categories: readCategories(),
   };
   for (let k of keys) f[k] = $(k).value === "" ? null : +$(k).value;
   return f;
@@ -221,7 +224,7 @@ function submitFood(mode) {
   else go("Foods");
 }
 function foods() {
-  return `<h2>My Foods</h2><button onclick="openQuickImport()">Import JSON</button><button onclick="editing=null;go('Calculate')">+ New food</button><input placeholder="Search foods" oninput="filterCards(this.value)">${group()}<section>${db.foods.map((f) => `<article data-search="${esc(f.name.toLowerCase())}"><b>${esc(f.name)}</b><p><small>${f.amount} ${esc(f.unit)} · ${esc(f.state)} · ${info(calc(f))}</small></p><button onclick="quick('${f.id}')">Quick add</button><button onclick="quick('${f.id}',true)">Adjust portion</button><button onclick="editing=db.foods.find(x=>x.id==='${f.id}');go('Calculate')">Edit</button><button onclick="del('foods','${f.id}')">Delete</button></article>`).join("") || "No saved foods yet."}</section>`;
+  return `<h2>My Foods</h2><button onclick="openQuickImport()">Import JSON</button><button onclick="editing=null;go('Calculate')">+ New food</button><input placeholder="Search foods" oninput="filterCards(this.value)">${group()}<section>${db.foods.map((f) => `<article data-search="${esc(f.name.toLowerCase())}"><b>${esc(f.name)}</b>${categoryButton(f, "foods")}<p><small>${f.amount} ${esc(f.unit)} · ${esc(f.state)} · ${info(calc(f))}</small></p><button onclick="quick('${f.id}')">Quick add</button><button onclick="quick('${f.id}',true)">Adjust portion</button><button onclick="editing=db.foods.find(x=>x.id==='${f.id}');go('Calculate')">Edit</button><button onclick="del('foods','${f.id}')">Delete</button></article>`).join("") || "No saved foods yet."}</section>`;
 }
 function filterCards(q) {
   document
@@ -241,13 +244,14 @@ function del(type, id) {
   }
 }
 function meals() {
-  return `<h2>My Meals</h2><button onclick="openQuickImport()">Import JSON</button>${group()}<section>${db.meals.map((m) => `<article><b>${esc(m.name)}</b><p>${info(mealValues(m, 1))} per portion</p><button onclick="logMeal('${m.id}')">Log portion</button><button onclick="loadMeal('${m.id}')">Edit</button><button onclick="del('meals','${m.id}')">Delete</button></article>`).join("") || "No saved meals yet."}</section><section><h3>${mealEdit ? "Edit" : "Create"} meal</h3><label>Name<input id="mname" value="${esc(mealEdit?.name || "")}"></label><label>Batch portions<input id="portions" type="number" min="0.1" step="any" value="${mealEdit?.portions || 1}"></label><label>Ingredient<select id="ingredient">${db.foods.map((f) => `<option value="${f.id}">${esc(f.name)} (${esc(f.unit)})</option>`).join("")}</select></label><button onclick="addIngredient()">Add ingredient</button>${draft.map((f, i) => `<article>${esc(f.name)} · ${f.amount} ${esc(f.unit)} <button onclick="draft.splice(${i},1);keepMeal();render()">Remove</button><small>${info(calc(f))}</small></article>`).join("")}<button class="primary" onclick="saveMeal()">Save meal</button><button onclick="draft=[];mealEdit=null;render()">Clear</button><p><small>Save ingredients in My Foods first. Amounts are for the whole batch.</small></p></section>`;
+  return `<h2>My Meals</h2><button onclick="openQuickImport()">Import JSON</button>${group()}<section>${db.meals.map((m) => `<article><b>${esc(m.name)}</b>${categoryButton(m, "meals")}<p>${info(mealValues(m, 1))} per portion</p><button onclick="logMeal('${m.id}')">Log portion</button><button onclick="loadMeal('${m.id}')">Edit</button><button onclick="del('meals','${m.id}')">Delete</button></article>`).join("") || "No saved meals yet."}</section><section><h3>${mealEdit ? "Edit" : "Create"} meal</h3><label>Name<input id="mname" value="${esc(mealEdit?.name || "")}"></label><label>Batch portions<input id="portions" type="number" min="0.1" step="any" value="${mealEdit?.portions || 1}"></label>${categoryFields(mealEdit)}<label>Ingredient<select id="ingredient">${db.foods.map((f) => `<option value="${f.id}">${esc(f.name)} (${esc(f.unit)})</option>`).join("")}</select></label><button onclick="addIngredient()">Add ingredient</button>${draft.map((f, i) => `<article>${esc(f.name)} · ${f.amount} ${esc(f.unit)} <button onclick="draft.splice(${i},1);keepMeal();render()">Remove</button><small>${info(calc(f))}</small></article>`).join("")}<button class="primary" onclick="saveMeal()">Save meal</button><button onclick="draft=[];mealEdit=null;render()">Clear</button><p><small>Save ingredients in My Foods first. Amounts are for the whole batch.</small></p></section>`;
 }
 function keepMeal() {
   mealEdit = {
     ...mealEdit,
     name: $("mname").value,
     portions: +$("portions").value,
+    categories: readCategories(),
   };
 }
 function addIngredient() {
@@ -534,6 +538,7 @@ function parseQuickImport(raw) {
       basis: f.basis,
       unit: f.unit,
       state: f.state,
+      categories: cleanCategories(f.categories),
       ...Object.fromEntries(keys.map((k) => [k, f[k] ?? null])),
     };
     newFoods.push(item);
@@ -570,6 +575,7 @@ function parseQuickImport(raw) {
       id: uid(),
       name: m.name.trim(),
       portions: m.portions,
+      categories: cleanCategories(m.categories),
       ingredients,
     });
   }
@@ -630,4 +636,133 @@ function commitQuickImport() {
       p.newMeals.length +
       " meals.",
   );
+}
+
+function mealCategories() {
+  return ["Breakfast", "Lunch", "Dinner", "Snack"];
+}
+function cleanCategories(v) {
+  return Array.isArray(v)
+    ? mealCategories().filter((c) =>
+        v.some(
+          (x) => typeof x === "string" && x.toLowerCase() === c.toLowerCase(),
+        ),
+      )
+    : [];
+}
+function categoryFields(item) {
+  return `<fieldset class="category-fields"><legend>Saved categories (optional)</legend>${mealCategories()
+    .map(
+      (c) =>
+        `<label><input type="checkbox" data-category="${c}" ${cleanCategories(item?.categories).includes(c) ? "checked" : ""}> ${c}</label>`,
+    )
+    .join("")}</fieldset>`;
+}
+function readCategories() {
+  return [...document.querySelectorAll("input[data-category]:checked")].map(
+    (e) => e.dataset.category,
+  );
+}
+function categoryButton(item, type) {
+  return `<p class="category-line"><small>${esc(cleanCategories(item.categories).join(" · ") || "Uncategorised")}</small> <button onclick="editCategories('${type}', '${esc(item.id)}')">Categories</button></p>`;
+}
+function editCategories(type, id) {
+  let item = db[type].find((x) => x.id === id);
+  if (!item) return;
+  let d = $("categoryDialog");
+  if (!d) {
+    d = document.createElement("dialog");
+    d.id = "categoryDialog";
+    document.body.append(d);
+  }
+  d.innerHTML = `<h2>${esc(item.name)}</h2>${categoryFields(item)}<button class="primary" id="saveCategories">Save categories</button><button onclick="$('categoryDialog').close()">Cancel</button>`;
+  $("saveCategories").onclick = () => {
+    item.categories = [
+      ...d.querySelectorAll("input[data-category]:checked"),
+    ].map((e) => e.dataset.category);
+    persist();
+    d.close();
+    if (page === "Home") refreshHomeLibrary();
+    else render();
+  };
+  d.showModal();
+}
+function homeLibrary() {
+  return `<section class="home-library"><h2>Quick log</h2><input id="homeSearch" type="search" placeholder="Search foods and meals…" value="${esc(homeQuery)}" oninput="homeQuery=this.value;refreshHomeLibrary()"><div id="homeTabs">${homeTabs()}</div><div id="homeItems">${homeItems()}</div></section>`;
+}
+function homeTabs() {
+  return ["All", ...mealCategories(), "Uncategorised"]
+    .map(
+      (c) =>
+        `<button class="${homeCategory === c ? "primary" : ""}" aria-pressed="${homeCategory === c}" onclick="homeCategory='${c}';refreshHomeLibrary()">${c}</button>`,
+    )
+    .join("");
+}
+function homeItems() {
+  let q = homeQuery.trim().toLowerCase();
+  return (
+    ["meals", "foods"]
+      .flatMap((type) =>
+        db[type]
+          .filter((x) => {
+            let cats = cleanCategories(x.categories);
+            return q
+              ? x.name.toLowerCase().includes(q)
+              : homeCategory === "All" ||
+                  (homeCategory === "Uncategorised"
+                    ? !cats.length
+                    : cats.includes(homeCategory));
+          })
+          .map(
+            (x) =>
+              `<article><b>${esc(x.name)}</b><small>${type === "meals" ? "Meal" : "Food"} · ${esc(cleanCategories(x.categories).join(", ") || "Uncategorised")}</small><p>${info(type === "meals" ? mealValues(x, 1) : calc(x))}</p><button class="primary" onclick="homeLog('${type}','${esc(x.id)}')">Log</button><button onclick="editCategories('${type}','${esc(x.id)}')">Categories</button></article>`,
+          ),
+      )
+      .join("") ||
+    "<small>No matching items. Use All or assign categories to saved items.</small>"
+  );
+}
+function refreshHomeLibrary() {
+  $("homeTabs").innerHTML = homeTabs();
+  $("homeItems").innerHTML = homeItems();
+}
+function homeLog(type, id) {
+  let x = db[type].find((f) => f.id === id);
+  if (!x) return;
+  let d = $("homeLogDialog");
+  if (!d) {
+    d = document.createElement("dialog");
+    d.id = "homeLogDialog";
+    document.body.append(d);
+  }
+  let selected = mealCategories().includes(homeCategory)
+    ? homeCategory
+    : cleanCategories(x.categories)[0] || "Breakfast";
+  d.innerHTML = `<h2>${esc(x.name)}</h2><label>Amount (${type === "meals" ? "portions" : esc(x.unit)})<input id="homeAmount" type="number" min="0.01" step="any" value="${type === "meals" ? 1 : x.amount}"></label><label>Log under<select id="group">${[...mealCategories(), "Other"].map((c) => `<option ${c === selected ? "selected" : ""}>${c}</option>`).join("")}</select></label><button class="primary" id="confirmHomeLog">Log food</button><button onclick="$('homeLogDialog').close()">Cancel</button>`;
+  $("confirmHomeLog").onclick = () => {
+    let a = Number($("homeAmount").value);
+    if (!Number.isFinite(a) || a <= 0) return alert("Enter a positive amount.");
+    let g = $("group").value;
+    day().entries.push({
+      id: uid(),
+      name: x.name,
+      values: type === "meals" ? mealValues(x, a) : calc(x, a),
+      amount:
+        type === "meals" ? `${a} portion(s)` : `${a} ${x.unit} · ${x.state}`,
+      estimated: false,
+      group: g,
+    });
+    persist();
+    d.close();
+    d.innerHTML = "";
+    render();
+  };
+  d.addEventListener(
+    "close",
+    () => {
+      if (!d.open) d.innerHTML = "";
+    },
+    { once: true },
+  );
+  d.showModal();
 }
